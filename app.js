@@ -51,20 +51,107 @@ function tempName() {
 const isTemp = t => t.name.startsWith('Provvisoria_');
 const busy = on => { $('#busy').hidden = !on; };
 
+// ---------- ritaglio automatico dello scontrino ----------
+// Cerca la zona chiara più grande (la carta) e restituisce il rettangolo che la contiene.
+// Se non trova un contrasto netto, restituisce null e la foto resta intera.
+function findPaperBox(bm) {
+  const S = 320, sc = Math.min(1, S / Math.max(bm.width, bm.height));
+  const w = Math.max(2, Math.round(bm.width * sc)), h = Math.max(2, Math.round(bm.height * sc));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bm, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, n = w * h;
+  const L = new Uint8Array(n), hist = new Float64Array(256);
+  for (let i = 0; i < n; i++) { const v = (d[4 * i] * 77 + d[4 * i + 1] * 150 + d[4 * i + 2] * 29) >> 8; L[i] = v; hist[v]++; }
+  // soglia di Otsu
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let wB = 0, sB = 0, best = -1, t = 128;
+  for (let i = 0; i < 256; i++) {
+    wB += hist[i]; if (!wB) continue;
+    const wF = n - wB; if (!wF) break;
+    sB += i * hist[i];
+    const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
+    if (v > best) { best = v; t = i; }
+  }
+  let sB2 = 0, nB = 0, sF2 = 0, nF = 0;
+  for (let i = 0; i < n; i++) { if (L[i] > t) { sF2 += L[i]; nF++; } else { sB2 += L[i]; nB++; } }
+  if (!nB || !nF || sF2 / nF - sB2 / nB < 45) return null;           // contrasto troppo basso
+  // componente chiara più grande (riempimento a pila)
+  const lab = new Int32Array(n), stack = new Int32Array(n);
+  let bestSize = 0, bestId = 0, id = 0;
+  for (let s0 = 0; s0 < n; s0++) {
+    if (L[s0] <= t || lab[s0]) continue;
+    id++; let sp = 0, size = 0;
+    stack[sp++] = s0; lab[s0] = id;
+    while (sp) {
+      const p = stack[--sp], x = p % w, y = (p / w) | 0; size++;
+      if (x > 0 && L[p - 1] > t && !lab[p - 1]) { lab[p - 1] = id; stack[sp++] = p - 1; }
+      if (x < w - 1 && L[p + 1] > t && !lab[p + 1]) { lab[p + 1] = id; stack[sp++] = p + 1; }
+      if (y > 0 && L[p - w] > t && !lab[p - w]) { lab[p - w] = id; stack[sp++] = p - w; }
+      if (y < h - 1 && L[p + w] > t && !lab[p + w]) { lab[p + w] = id; stack[sp++] = p + w; }
+    }
+    if (size > bestSize) { bestSize = size; bestId = id; }
+  }
+  if (bestSize < n * 0.06) return null;                              // niente di abbastanza grande
+  // punti di contorno della carta
+  const pts = [];
+  for (let p = 0; p < n; p++) {
+    if (lab[p] !== bestId) continue;
+    const x = p % w, y = (p / w) | 0;
+    if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || lab[p - 1] !== bestId || lab[p + 1] !== bestId || lab[p - w] !== bestId || lab[p + w] !== bestId) pts.push(x, y);
+  }
+  // rettangolo di area minima (anche inclinato): prova gli angoli da -45° a +45°
+  const fit = ang => {
+    const co = Math.cos(ang), si = Math.sin(ang);
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (let i = 0; i < pts.length; i += 2) {
+      const u = pts[i] * co + pts[i + 1] * si, v = -pts[i] * si + pts[i + 1] * co;
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    return { ang, u0, u1, v0, v1, area: (u1 - u0) * (v1 - v0) };
+  };
+  let r = null;
+  for (let deg = -45; deg <= 45; deg++) { const f = fit(deg * Math.PI / 180); if (!r || f.area < r.area) r = f; }
+  const c0 = r.ang;
+  for (let d = -1; d <= 1.001; d += 0.2) { const f = fit(c0 + d * Math.PI / 180); if (f.area < r.area) r = f; }
+  if (Math.abs(r.ang) < 0.7 * Math.PI / 180) r = fit(0);            // praticamente dritto: niente rotazione
+  const inset = Math.max(1.5, 0.005 * Math.max(w, h));              // taglia il bordo sfumato
+  const u0 = r.u0 + inset, u1 = r.u1 - inset, v0 = r.v0 + inset, v1 = r.v1 - inset;
+  const rw = u1 - u0 + 1, rh = v1 - v0 + 1;
+  if (rw < 8 || rh < 8) return null;
+  if (r.ang === 0 && rw > w * 0.95 && rh > h * 0.95) return null;  // già a tutto schermo
+  const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, co = Math.cos(r.ang), si = Math.sin(r.ang);
+  return { cx: (cu * co - cv * si) / sc, cy: (cu * si + cv * co) / sc,
+           w: Math.round(rw / sc), h: Math.round(rh / sc), ang: r.ang };
+}
+
+// ritaglia (e raddrizza) la carta in un canvas a parte
+function cropToCanvas(bm, box) {
+  const c = document.createElement('canvas'); c.width = box.w; c.height = box.h;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.translate(box.w / 2, box.h / 2); g.rotate(-box.ang); g.drawImage(bm, -box.cx, -box.cy);
+  return c;
+}
+
 // ---------- collage ----------
-async function makeCollageBlob(blobs) {
-  const bms = [];
-  for (const b of blobs) bms.push(await createImageBitmap(b, { imageOrientation: 'from-image' }));
-  const h = Math.min(Math.max(...bms.map(b => b.height)), MAXH);
-  const ws = bms.map(b => Math.round(b.width * h / b.height));
-  const W = ws.reduce((a, b) => a + b, 0) + PAD * (bms.length + 1);
+async function makeCollageBlob(blobs, crop) {
+  const parts = [];
+  for (const b of blobs) {
+    const bm = await createImageBitmap(b, { imageOrientation: 'from-image' });
+    const box = crop ? findPaperBox(bm) : null;
+    if (box) { const cv = cropToCanvas(bm, box); bm.close(); parts.push({ bm: cv, sx: 0, sy: 0, sw: cv.width, sh: cv.height }); }
+    else parts.push({ bm, sx: 0, sy: 0, sw: bm.width, sh: bm.height });
+  }
+  const h = Math.min(Math.max(...parts.map(p => p.sh)), MAXH);
+  const ws = parts.map(p => Math.round(p.sw * h / p.sh));
+  const W = ws.reduce((a, b) => a + b, 0) + PAD * (parts.length + 1);
   const c = document.createElement('canvas');
   c.width = W; c.height = h + 2 * PAD;
   const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.imageSmoothingQuality = 'high';
   let x = PAD;
-  bms.forEach((b, i) => { g.drawImage(b, x, PAD, ws[i], h); x += ws[i] + PAD; b.close(); });
+  parts.forEach((p, i) => { g.drawImage(p.bm, p.sx, p.sy, p.sw, p.sh, x, PAD, ws[i], h); x += ws[i] + PAD; if (p.bm.close) p.bm.close(); else p.bm.width = p.bm.height = 0; });
   const out = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('Collage non riuscito')), 'image/jpeg', 0.92));
   c.width = c.height = 0;
   return out;
@@ -75,12 +162,13 @@ async function flush(id) {
   if (!t || !t.pending.length) return false;
   const blobs = [];
   for (const k of t.pending) blobs.push(await bGet(k));
-  const out = await makeCollageBlob(blobs);
-  const n = t.nCollage + 1, key = `${t.id}/c${n}`;
+  const crop = (await kvGet('crop')) !== false;
+  const out = await makeCollageBlob(blobs, crop);
+  const n = t.nCollage + 1, key = `${t.id}/c${n}`, keys = [...t.pending];
   await bPut(key, out);
   await mutate(id, x => {
     x.nCollage = n; x.pending = [];
-    x.collages.push({ key, name: `collage_${pad2(n)}.jpg`, up: false });
+    x.collages.push({ key, name: `collage_${pad2(n)}.jpg`, up: false, keys, crop });
   });
   return true;
 }
@@ -288,8 +376,11 @@ async function viewHome() {
   ${installEvt ? '<button class="sec" data-act="install">📲 Installa l\'app</button>' : ''}`;
 }
 
+const cropBtn = on => `<button class="sec small" data-act="togglecrop">✂️ Ritaglio automatico: ${on ? 'SÌ' : 'NO'}</button>`;
+
 async function viewTrip(id) {
   const t = await tGet(id);
+  const cropOn = (await kvGet('crop')) !== false;
   const last = t.collages[t.collages.length - 1];
   const img = last ? `<div class="box"><small>Ultimo collage</small><br><img src="${thumb(await bGet(last.key))}" alt=""></div>` : '';
   return `<h1>${esc(t.name)}</h1>
@@ -298,6 +389,7 @@ async function viewTrip(id) {
   <button data-act="cam">📷 Scatta foto</button>
   <button class="sec" data-act="gal">🖼️ Dalla galleria</button>
   <button class="sec" data-act="collage">Crea collage ora (1–2 foto)</button>
+  ${cropBtn(cropOn)}
   ${img}
   ${t.collages.length ? '<button class="sec" data-act="detail" data-id="' + t.id + '">Tutti i collage · salva / condividi</button>' : ''}
   <div class="box"><input type="text" id="rin" placeholder="Nuovo nome cartella"><button class="sec" data-act="rename">Rinomina</button></div>
@@ -313,7 +405,8 @@ async function viewDetail() {
   for (const c of t.collages) {
     items.push(`<div class="box"><img src="${thumb(await bGet(c.key))}" alt="">
       <div class="row"><small>${esc(c.name)}${dest ? (c.up ? ' · ☁️ caricato' : ' · in coda') : ''}</small></div>
-      <button class="sec small" data-act="save" data-key="${c.key}">Salva / condividi</button></div>`);
+      <div class="row"><button class="sec small" data-act="save" data-key="${c.key}">Salva / condividi</button>
+      ${t.status === 'open' && c.keys ? `<button class="sec small" data-act="redo" data-key="${c.key}">${c.crop === false ? '✂️ Ritaglia' : 'Senza ritaglio'}</button>` : ''}</div></div>`);
   }
   return `<h1>${esc(t.name)}</h1>
   <small>${t.status === 'closed' ? 'Chiusa' : 'In corso'} · ${t.collages.length} collage</small>
@@ -371,6 +464,21 @@ const actions = {
     const id = await kvGet('cur');
     busy(true);
     try { if (!(await flush(id))) ui.msg = 'Nessuna foto in attesa.'; } catch (e) { ui.msg = 'Errore: ' + e.message; }
+    busy(false); sync();
+  },
+  async togglecrop() { await kvSet('crop', (await kvGet('crop')) === false); },
+  async redo(el) {
+    const id = await kvGet('cur') || ui.tid;
+    const t = await tGet(id), c = t.collages.find(k => k.key === el.dataset.key);
+    if (!c || !c.keys) return;
+    busy(true);
+    try {
+      const crop = c.crop === false;                                  // inverte
+      const blobs = [];
+      for (const k of c.keys) { const b = await bGet(k); if (!b) throw new Error('Foto originali non più disponibili'); blobs.push(b); }
+      await bPut(c.key, await makeCollageBlob(blobs, crop));
+      await mutate(id, x => { const y = x.collages.find(k => k.key === c.key); y.crop = crop; y.up = false; });
+    } catch (e) { ui.msg = 'Errore: ' + e.message; }
     busy(false); sync();
   },
   async rename() {
