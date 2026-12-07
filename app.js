@@ -312,6 +312,12 @@ async function sync() {
   syncing = true;
   try {
     for (const t0 of await tAll()) {
+      if (t0.rep && !t0.rep.up) {
+        let t = await tGet(t0.id);
+        if (!t.od) { const f = await OD.ensureFolder(dest.id, t.name); t = await mutate(t.id, x => { x.od = f; }); }
+        const pdf = await bGet(t.rep.key);
+        if (pdf) { await OD.upload(t.od.id, t.rep.name, pdf); await mutate(t.id, x => { if (x.rep && x.rep.key === t0.rep.key) x.rep.up = true; }); }
+      }
       for (const c0 of t0.collages.filter(c => !c.up)) {
         let t = await tGet(t0.id);
         if (!t.od) {
@@ -343,7 +349,7 @@ async function odLabel() {
   if (!cid) return 'da configurare';
   if (!(await OD.connected())) return 'non collegato';
   const d = await kvGet('od_dest');
-  const q = (await tAll()).reduce((n, t) => n + t.collages.filter(c => !c.up).length, 0);
+  const q = (await tAll()).reduce((n, t) => n + t.collages.filter(c => !c.up).length + (t.rep && !t.rep.up ? 1 : 0), 0);
   return (d ? d.path : 'scegli la cartella') + (q ? ` · in coda ${q}` : '');
 }
 
@@ -360,6 +366,7 @@ async function render() {
   if (ui.view === 'trip') h = await viewTrip(cur);
   else if (ui.view === 'detail') h = await viewDetail();
   else if (ui.view === 'od') h = await viewOd();
+  else if (ui.view === 'ore') h = await ORE.view();
   else h = await viewHome();
   $('#app').innerHTML = hero + msg + h;
 }
@@ -389,6 +396,7 @@ async function viewTrip(id) {
   <button data-act="cam">📷 Scatta foto</button>
   <button class="sec" data-act="gal">🖼️ Dalla galleria</button>
   <button class="sec" data-act="collage">Crea collage ora (1–2 foto)</button>
+  <button class="sec" data-act="ore" data-id="${t.id}">⏱ Ore di lavoro</button>
   ${cropBtn(cropOn)}
   ${img}
   ${t.collages.length ? '<button class="sec" data-act="detail" data-id="' + t.id + '">Tutti i collage · salva / condividi</button>' : ''}
@@ -411,6 +419,9 @@ async function viewDetail() {
   return `<h1>${esc(t.name)}</h1>
   <small>${t.status === 'closed' ? 'Chiusa' : 'In corso'} · ${t.collages.length} collage</small>
   ${t.collages.length ? '<button data-act="saveall" data-id="' + t.id + '">Salva / condividi tutti</button>' : ''}
+  <button class="sec" data-act="ore" data-id="${t.id}">⏱ Ore di lavoro${t.ore && t.ore.firma ? ' · firmato' : ''}</button>
+  ${t.rep ? `<div class="box"><small>Foglio ore</small><br>📄 ${esc(t.rep.name)}${dest ? (t.rep.up ? ' · ☁️ caricato' : ' · in coda') : ''}
+    <button class="sec small" data-act="repsave" data-id="${t.id}">Salva / condividi PDF</button></div>` : ''}
   ${t.od && t.od.url ? `<a class="btn sec" href="${esc(t.od.url)}">Apri la cartella su OneDrive</a>` : ''}
   ${items.join('')}
   <button class="sec" data-act="back" style="margin-top:14px">← Indietro</button>
@@ -427,7 +438,7 @@ async function viewOd() {
   if (!cid) return `<h1>☁️ OneDrive</h1>${setup}${back}`;
   if (!(await OD.connected())) return `<h1>☁️ OneDrive</h1><button data-act="odlogin">Collega OneDrive</button>${setup}${back}`;
   const dest = await kvGet('od_dest'), err = await kvGet('od_err');
-  const q = (await tAll()).reduce((n, t) => n + t.collages.filter(c => !c.up).length, 0);
+  const q = (await tAll()).reduce((n, t) => n + t.collages.filter(c => !c.up).length + (t.rep && !t.rep.up ? 1 : 0), 0);
   const st = ui.odst, names = ui.odnames, path = '/' + names.join('/');
   let list = '', off = '';
   try {
@@ -452,6 +463,7 @@ async function viewOd() {
 
 // ---------- azioni ----------
 const actions = {
+  ...ORE.actions,
   async start() {
     const raw = clean($('#nome').value);
     const t = { id: 't' + Date.now(), name: raw || tempName(), status: 'open', created: Date.now(),
@@ -516,6 +528,8 @@ const actions = {
     const nonUp = t.collages.some(c => !c.up) && await OD.connected();
     if (!confirm(`Eliminare «${t.name}» dall'app? ${nonUp ? 'Alcuni collage non sono ancora su OneDrive. ' : ''}Non si può annullare.`)) return false;
     for (const c of t.collages) await bDel(c.key);
+    if (t.rep) await bDel(t.rep.key);
+    if (t.ore && t.ore.firma) await bDel(t.ore.firma);
     await tDel(t.id); ui.view = 'home';
   },
   install() { if (installEvt) { installEvt.prompt(); installEvt = null; } return false; },
@@ -528,7 +542,7 @@ const actions = {
   odup() { ui.odst.pop(); ui.odnames.pop(); },
   async odpick() {
     await kvSet('od_dest', { id: ui.odst[ui.odst.length - 1] || null, path: '/' + ui.odnames.join('/') });
-    for (const t of await tAll()) if (t.collages.some(c => !c.up)) await mutate(t.id, x => { x.od = null; });
+    for (const t of await tAll()) if (t.collages.some(c => !c.up) || (t.rep && !t.rep.up)) await mutate(t.id, x => { x.od = null; });
     ui.msg = 'Cartella di destinazione scelta.'; sync();
   },
   async odnew() {

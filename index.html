@@ -46,6 +46,26 @@
  #busy{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;
   font-weight:700;letter-spacing:.1em;text-transform:uppercase;z-index:9}
  #busy[hidden]{display:none}
+ label{display:block;font-size:.85rem;color:#9fb0ba;margin-top:8px}
+ label input[type=text],label select{margin-top:2px}
+ input[type=text][disabled]{opacity:.7}
+ input[hidden]{display:none}
+ select{font:inherit;width:100%;padding:12px 10px;border-radius:12px;background:rgba(2,8,12,.78);color:#fff;border:1px solid #18c0ff88;outline:0}
+ select:focus{border-color:var(--verde)}
+ .day .dayh{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:2px}
+ .day .x{color:#9fb0ba;padding:6px 4px;cursor:pointer}
+ .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+ .row.seg-row,button.seg{margin:4px 0}
+ button.seg.on{background:linear-gradient(180deg,#86ff45,#2fd10c);color:#031004;border-color:transparent}
+ .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+ .chip{background:rgba(24,192,255,.14);border:1px solid #18c0ff66;border-radius:20px;padding:5px 12px;font-size:.9rem}
+ .chip a{margin-left:6px;color:#9fb0ba;cursor:pointer}
+ .sigprev{background:#fff;border-radius:8px;padding:6px;margin:6px 0;text-align:center}
+ .sigprev img{max-height:90px;border:0;margin:0;background:none}
+ #firmaov{position:fixed;inset:0;background:#000d;z-index:20;display:flex;align-items:center;justify-content:center;padding:12px}
+ #firmaov .fbox{width:100%;max-width:560px;background:#050d12;border:1px solid #4cff1a40;border-radius:14px;padding:12px}
+ #sigc{display:block;width:100%;height:42vh;max-height:340px;background:#fff;border-radius:10px;margin:8px 0;touch-action:none}
+
 </style>
 </head>
 <body>
@@ -53,6 +73,8 @@
 <input id="gal" type="file" accept="image/*" multiple hidden>
 <div id="app"></div>
 <div id="busy" hidden>Elaboro…</div>
+<script src="pdf-lib.min.js"></script>
+<script src="ore.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
