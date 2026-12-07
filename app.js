@@ -168,7 +168,7 @@ async function flush(id) {
   await bPut(key, out);
   await mutate(id, x => {
     x.nCollage = n; x.pending = [];
-    x.collages.push({ key, name: `collage_${pad2(n)}.jpg`, up: false, keys, crop });
+    x.collages.push({ key, name: `scontrini_${pad2(n)}.jpg`, up: false, keys, crop });
   });
   return true;
 }
@@ -578,7 +578,7 @@ for (const id of ['#cam', '#gal']) {
 (async () => {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  SRV.sub = 'Trasferte';
+  SRV.sub = 'Trasferte'; SRV.cart = 'scontrini';
   if (SRV.fromHash()) ui.msg = 'Server collegato.';
   await OD.handleRedirect();
   await render();

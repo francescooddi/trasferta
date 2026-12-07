@@ -47,14 +47,19 @@ const SRV = (() => {
       do {
         again = false;
         for (const t0 of await tAll()) {
-          const dir = SRV.sub + '/' + (clean(t0.name) || 'senza nome');
+          const dir = SRV.sub + '/' + (clean(t0.name) || 'senza nome'), cart = SRV.cart ? dir + '/' + SRV.cart : dir;
+          if (t0.svd !== dir) {                                    // cartella nuova, oppure la trasferta è stata rinominata
+            if (t0.svd) { try { await call('/api/rename?path=' + encodeURIComponent(t0.svd) + '&to=' + encodeURIComponent(dir), { method: 'POST' }); } catch {} }
+            await call('/api/mkdir?path=' + encodeURIComponent(cart), { method: 'POST' });
+            await mutate(t0.id, x => { x.svd = dir; });
+          }
           if (t0.rep && !t0.rep.sv) {
             const b = await bGet(t0.rep.key);
             if (b) { await put(dir, t0.rep.name, b); n++; await mutate(t0.id, x => { if (x.rep && x.rep.key === t0.rep.key && x.rep.name === t0.rep.name) x.rep.sv = true; }); }
           }
           for (const c0 of (t0.collages || []).filter(c => !c.sv)) {
             const b = await bGet(c0.key);
-            if (b) { await put(dir, c0.name, b); n++; await mutate(t0.id, x => { const c = x.collages.find(k => k.key === c0.key); if (c) c.sv = true; }); }
+            if (b) { await put(cart, c0.name.replace(/^collage_/, 'scontrini_'), b); n++; await mutate(t0.id, x => { const c = x.collages.find(k => k.key === c0.key); if (c) c.sv = true; }); }
           }
         }
       } while (again);
@@ -100,6 +105,6 @@ const SRV = (() => {
     srvoff() { s('srv_url', ''); s('srv_key', ''); s('srv_err', ''); ui.msg = 'Server scollegato.'; }
   };
   window.addEventListener('online', () => sync());
-  return { sub: 'Commesse', on, fromHash, sync, label, view, actions, ping, err: () => g('srv_err') };
+  return { sub: 'Commesse', cart: '', on, fromHash, sync, label, view, actions, ping, err: () => g('srv_err') };
 })();
 const srvKick = () => SRV.sync();

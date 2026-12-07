@@ -24,7 +24,7 @@
   mask-image:radial-gradient(closest-side,#000 84%,transparent 100%)}
  h1{font-size:1.25rem;margin:.3em 0;text-transform:uppercase;letter-spacing:.1em;
   background:linear-gradient(#fff,#98a4ad);-webkit-background-clip:text;background-clip:text;color:transparent}
- button,.btn,input[type=text]{font:inherit;width:100%;padding:14px;margin:6px 0;border-radius:12px}
+ button,.btn,input[type=text],input[type=date]{font:inherit;width:100%;padding:14px;margin:6px 0;border-radius:12px}
  button,.btn{display:block;text-align:center;border:0;font-weight:700;text-transform:uppercase;
   letter-spacing:.07em;color:#031004;background:linear-gradient(180deg,#86ff45,#2fd10c);
   box-shadow:0 0 18px #4cff1a55;text-decoration:none;cursor:pointer}
@@ -32,9 +32,11 @@
  button.red{background:linear-gradient(180deg,#ef4444,#b91c1c);color:#fff;box-shadow:0 0 14px #ef444455}
  button.small{padding:9px;font-size:.8rem}
  .row{display:flex;gap:8px}.row>*{flex:1}
- input[type=text]{background:rgba(2,8,12,.78);color:#fff;border:1px solid #18c0ff88;outline:0}
+ input[type=text],input[type=date]{background:rgba(2,8,12,.78);color:#fff;border:1px solid #18c0ff88;outline:0}
+ input[type=date]{color-scheme:dark}
+ input[type=text],input[type=date],select,textarea{font-size:16px}
  input[type=text]::placeholder{color:#9fb0ba}
- input[type=text]:focus{border-color:var(--verde);box-shadow:0 0 10px #4cff1a66}
+ input[type=text]:focus,input[type=date]:focus{border-color:var(--verde);box-shadow:0 0 10px #4cff1a66}
  .box{background:rgba(2,8,12,.72);border:1px solid #4cff1a40;border-radius:12px;padding:12px;margin:12px 0;
   -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
  .msg{background:rgba(245,158,11,.18);border:1px solid #f59e0b88;border-radius:12px;padding:10px;margin:10px 0}
