@@ -306,6 +306,7 @@ const OD = {
 
 let syncing = false;
 async function sync() {
+  SRV.sync();
   if (syncing || !navigator.onLine) return;
   const dest = await kvGet('od_dest');
   if (!dest || !(await OD.connected())) return;
@@ -366,6 +367,7 @@ async function render() {
   if (ui.view === 'trip') h = await viewTrip(cur);
   else if (ui.view === 'detail') h = await viewDetail();
   else if (ui.view === 'od') h = await viewOd();
+  else if (ui.view === 'srv') h = await SRV.view();
   else if (ui.view === 'ore') h = await ORE.view();
   else h = await viewHome();
   $('#app').innerHTML = hero + msg + h;
@@ -380,6 +382,7 @@ async function viewHome() {
   <button data-act="start">Avvia</button>
   ${list}
   <button class="sec" data-act="od" style="margin-top:14px">☁️ OneDrive: ${esc(await odLabel())}</button>
+  <button class="sec" data-act="srvopen">💻 Server personale: ${esc(await SRV.label())}</button>
   ${installEvt ? '<button class="sec" data-act="install">📲 Installa l\'app</button>' : ''}`;
 }
 
@@ -402,7 +405,8 @@ async function viewTrip(id) {
   ${t.collages.length ? '<button class="sec" data-act="detail" data-id="' + t.id + '">Tutti i collage · salva / condividi</button>' : ''}
   <div class="box"><input type="text" id="rin" placeholder="Nuovo nome cartella"><button class="sec" data-act="rename">Rinomina</button></div>
   <button class="red" data-act="close">Chiudi trasferta</button>
-  <button class="sec" data-act="od" style="margin-top:14px">☁️ OneDrive: ${esc(await odLabel())}</button>`;
+  <button class="sec" data-act="od" style="margin-top:14px">☁️ OneDrive: ${esc(await odLabel())}</button>
+  <button class="sec" data-act="srvopen">💻 Server personale: ${esc(await SRV.label())}</button>`;
 }
 
 async function viewDetail() {
@@ -464,6 +468,7 @@ async function viewOd() {
 // ---------- azioni ----------
 const actions = {
   ...ORE.actions,
+  ...SRV.actions,
   async start() {
     const raw = clean($('#nome').value);
     const t = { id: 't' + Date.now(), name: raw || tempName(), status: 'open', created: Date.now(),
@@ -489,7 +494,7 @@ const actions = {
       const blobs = [];
       for (const k of c.keys) { const b = await bGet(k); if (!b) throw new Error('Foto originali non più disponibili'); blobs.push(b); }
       await bPut(c.key, await makeCollageBlob(blobs, crop));
-      await mutate(id, x => { const y = x.collages.find(k => k.key === c.key); y.crop = crop; y.up = false; });
+      await mutate(id, x => { const y = x.collages.find(k => k.key === c.key); y.crop = crop; y.up = false; y.sv = false; });
     } catch (e) { ui.msg = 'Errore: ' + e.message; }
     busy(false); sync();
   },
@@ -573,6 +578,8 @@ for (const id of ['#cam', '#gal']) {
 (async () => {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  SRV.sub = 'Trasferte';
+  if (SRV.fromHash()) ui.msg = 'Server collegato.';
   await OD.handleRedirect();
   await render();
   sync();

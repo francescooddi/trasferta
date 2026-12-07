@@ -254,7 +254,8 @@ const ORE = (() => {
     const blob = await buildPdf(t);
     const nome = [clean(t.name) || 'trasferta', clean(t.ore.contatto), 'ore'].filter(Boolean).join('_') + '.pdf', key = `${id}/ore.pdf`;
     await bPut(key, blob);
-    await mutate(id, x => { x.rep = { key, name: nome, up: false }; });
+    await mutate(id, x => { x.rep = { key, name: nome, up: false, sv: false }; });
+    srvKick();
     await consegna(blob, nome);
   }
   async function consegna(blob, nome) {
